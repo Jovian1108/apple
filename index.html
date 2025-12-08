@@ -107,3 +107,134 @@ function drawWheel() {
   const textR = 100;                             // 文字半徑（字貼在外圈 100px）
 
   ctx.clearRect(0, 0, 300, 300);                 // 清除畫面
+
+  // 繪製每一個分區
+  for (let i = 0; i < shops.length; i++) {
+    const angle = startAngle + i * arc;
+
+    ctx.beginPath();
+    ctx.fillStyle = i % 2 === 0 ? "#fde68a" : "#fcd34d"; // 交錯顏色
+    ctx.moveTo(150, 150);
+    ctx.arc(150, 150, R, angle, angle + arc);
+    ctx.closePath();
+    ctx.fill();
+
+    // 畫上餐廳名字
+    ctx.save();
+    ctx.translate(150, 150);
+    ctx.rotate(angle + arc / 2);                // 旋轉到文字中心角度
+    ctx.textAlign = "right";
+    ctx.font = "16px Microsoft JhengHei";
+    ctx.fillStyle = "#4b2e05";
+    ctx.fillText(shops[i], textR, 5);
+    ctx.restore();
+  }
+
+  // 上方箭頭（固定不動）
+  ctx.fillStyle = "#b91c1c";
+  ctx.beginPath();
+  ctx.moveTo(150, 30);
+  ctx.lineTo(160, 5);
+  ctx.lineTo(140, 5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// 初次繪製轉盤
+drawWheel();
+
+/* ============================================================
+   3. 抽籤：修正後的旋轉動畫（指標與結果一致）
+   ============================================================ */
+
+function pickLunchUnique() {
+
+  // 若全部抽完，重置
+  if (remaining.length === 0) remaining = [...shops];
+
+  drawBtn.disabled = true;
+  result.classList.add("rolling");
+  result.innerText = "轉盤旋轉中…";
+
+  // 1. 從 remaining 抽一個不重複的餐廳
+  const finalIndexInRemaining = Math.floor(Math.random() * remaining.length);
+  const chosen = remaining[finalIndexInRemaining];
+
+  // 2. 找出這個餐廳在「shops」中的位置（對應轉盤上的那一格）
+  const shopIndex = shops.indexOf(chosen);
+
+  // 3. 算出這一格「中心角度」
+  const sectorCenterAngle = shopIndex * arc + arc / 2;
+
+  // 箭頭固定在正上方 270°（1.5π）
+  const arrowAngle = Math.PI * 1.5;
+
+  // 目前轉盤角度
+  const initialStartAngle = startAngle;
+
+  // 4. 希望最終角度滿足：
+  //    initialStartAngle + delta + sectorCenterAngle ≡ arrowAngle (mod 2π)
+  //    ⇒ delta = arrowAngle - sectorCenterAngle - initialStartAngle + k * 2π
+  const fullCircle = Math.PI * 2;
+  let delta = arrowAngle - sectorCenterAngle - initialStartAngle;
+
+  // 把 delta 壓到 0~2π 之間
+  delta = delta % fullCircle;
+  if (delta < 0) delta += fullCircle;
+
+  // 再多加幾圈（讓動畫看起來比較爽）
+  const extraSpins = 4;          // 多轉 4 圈
+  delta += extraSpins * fullCircle;
+
+  const duration = 3000;         // 動畫時長 3 秒
+  const startTime = performance.now();
+
+  function rotate(timestamp) {
+    let elapsed = timestamp - startTime;
+    if (elapsed > duration) elapsed = duration;
+
+    let progress = elapsed / duration;
+    // 緩出：一開始快，後面慢慢停
+    let easeOut = 1 - Math.pow(1 - progress, 3);
+
+    // 5. 根據進度從 initialStartAngle 轉到 initialStartAngle + delta
+    startAngle = initialStartAngle + delta * easeOut;
+
+    drawWheel();
+
+    if (elapsed < duration) {
+      requestAnimationFrame(rotate);
+    } else {
+        // 動畫完成
+        result.classList.remove("rolling");
+        result.innerText = "今天吃：" + chosen + "！";
+
+        // 從未抽過列表中刪掉此餐廳（避免重複）
+        remaining = remaining.filter(s => s !== chosen);
+
+        lastPick = chosen;
+        drawBtn.disabled = false;
+    }
+  }
+
+  requestAnimationFrame(rotate);
+}
+
+/* ============================================================
+   4. Reset（重設轉盤與抽籤池）
+   ============================================================ */
+function resetAll() {
+  result.innerText = "等待抽籤中...";
+  lastPick = null;
+  remaining = [...shops];       // 重置未抽過名單
+  startAngle = 0;               // 轉盤角度歸零
+  drawWheel();                  // 重畫轉盤
+}
+
+/* 綁定按鈕事件 */
+drawBtn.addEventListener("click", pickLunchUnique);
+resetBtn.addEventListener("click", resetAll);
+
+</script>
+</body>
+</html>
